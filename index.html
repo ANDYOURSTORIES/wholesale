@@ -191,6 +191,7 @@
       forgotEnterEmail: "Írd be fent az email címedet, majd kattints újra az „Elfelejtett jelszó” linkre.",
       forgotSent: "Ha ez az email cím regisztrálva van, elküldtük a jelszó-visszaállító linket. Nézd meg a spam mappát is.",
       preorderNote: "Csak előrendelhető — gyártási idő: 1–7 nap",
+      autoPreorderNote: "Jelenleg nincs a polcon, csak előrendelésre kérhető — gyártási idő: 1–7 nap",
       transientErrorMsg: "Átmeneti hiba történt, kérjük tölts újra az oldalt.",
       shippingMethodShip: "Szállítás",
       shippingMethodPickup: "Személyes átvétel (ingyenes)",
@@ -242,6 +243,7 @@
       forgotEnterEmail: "Enter your email address above, then click “Forgot password” again.",
       forgotSent: "If this email address is registered, we have sent a password reset link. Please check your spam folder too.",
       preorderNote: "Pre-order only — production time: 1–7 days",
+      autoPreorderNote: "Currently not on the shelf, available as a pre-order only — production time: 1–7 days",
       transientErrorMsg: "A temporary error occurred, please refresh the page.",
       shippingMethodShip: "Shipping",
       shippingMethodPickup: "Personal pickup (free)",
@@ -465,6 +467,11 @@
     return `${amount.toLocaleString(localeStr, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })} ${currency}`;
   }
 
+  // Nincs a polcon, de kiöntve legalább a MOQ van: automatikusan csak előrendelésre kérhető (az Előrendelés ikszelése felülírja)
+  function autoPreorder(p) {
+    return !p.preorder && (p.polc ?? p.stock ?? 0) <= 0 && (p.kiontve ?? 0) >= (p.moq || 1);
+  }
+
   function renderCatalog(products) {
     const list = document.getElementById("catalog-list");
     list.innerHTML = "";
@@ -473,7 +480,8 @@
       const moq = product.moq || 1;
       // polcon lévő darab (az ays-ops írja a wholesaleProducts-ra); ha még nincs, a régi Shopify készlet
       const stock = product.polc ?? product.stock ?? 0;
-      const preorder = !!product.preorder;
+      const autoPre = autoPreorder(product);
+      const preorder = !!product.preorder || autoPre;
       const soldOut = !preorder && stock <= 0;
       const effectiveMin = preorder ? moq : Math.min(moq, stock); // ha a készlet a MOQ alatt van, a készlet lesz az elérhető minimum/maximum is
       const qty = cart[product.sku] || 0;
@@ -503,7 +511,7 @@
           <div class="font-medium truncate">${product.title || product.sku}</div>
           <div class="text-gray-400 text-xs">SKU: ${product.sku} · ${moqLine}</div>
           <div class="text-xs mt-0.5">${priceLine}</div>
-          ${preorder ? `<div class="text-xs mt-1 inline-block bg-amber-50 text-amber-700 border border-amber-200 rounded px-2 py-0.5">${t("preorderNote")}</div>` : ""}
+          ${preorder ? `<div class="text-xs mt-1 inline-block bg-amber-50 text-amber-700 border border-amber-200 rounded px-2 py-0.5">${autoPre ? t("autoPreorderNote") : t("preorderNote")}</div>` : ""}
         </div>
         <div class="shrink-0">
           ${soldOut
@@ -622,7 +630,7 @@
       const product = allProducts.find(p => p.sku === sku);
       const qty = cart[sku];
       const unitPrice = getUnitPrice(product, qty) || 0;
-      return { sku, title: product.title, qty, unitPrice, lineTotal: unitPrice * qty, ...(product.preorder ? { preorder: true } : {}) };
+      return { sku, title: product.title, qty, unitPrice, lineTotal: unitPrice * qty, ...(product.preorder || autoPreorder(product) ? { preorder: true } : {}) };
     });
 
     if (!items.length) return;
