@@ -179,6 +179,7 @@
       minimumLabel: "Minimum",
       unitPcs: "db",
       stockLimitedNote: (stock, moq) => `Jelenleg csak ${stock} db rendelhető (készlet miatt, eredeti minimum: ${moq} db)`,
+      stockPartialNote: (stock) => `Elérhető ${stock} db, többet csak előrendelésre lehet kérni`,
       cartTotalLabel: "Összesen:",
       submitOrderBtn: "Rendelés leadása",
       orderErrorPrefix: "Hiba a rendelés leadása során: ",
@@ -229,6 +230,7 @@
       minimumLabel: "Minimum",
       unitPcs: "pcs",
       stockLimitedNote: (stock, moq) => `Only ${stock} pcs currently available (due to stock — original minimum: ${moq} pcs)`,
+      stockPartialNote: (stock) => `${stock} pcs available now — more can only be requested as a pre-order`,
       cartTotalLabel: "Total:",
       submitOrderBtn: "Place order",
       orderErrorPrefix: "Error placing the order: ",
@@ -469,7 +471,8 @@
 
     products.forEach((product) => {
       const moq = product.moq || 1;
-      const stock = product.stock ?? 0;
+      // polcon lévő darab (az ays-ops írja a wholesaleProducts-ra); ha még nincs, a régi Shopify készlet
+      const stock = product.polc ?? product.stock ?? 0;
       const preorder = !!product.preorder;
       const soldOut = !preorder && stock <= 0;
       const effectiveMin = preorder ? moq : Math.min(moq, stock); // ha a készlet a MOQ alatt van, a készlet lesz az elérhető minimum/maximum is
@@ -477,6 +480,8 @@
       const unitPrice = getUnitPrice(product, qty || effectiveMin);
       const atMax = !preorder && qty >= stock;
       const stockLimited = !preorder && stock > 0 && stock < moq;
+      // kevés van a polcon, de kiöntve elég van: elérhető darabszám + többet csak előrendelésre
+      const stockPartial = stockLimited && (product.kiontve ?? 0) >= moq;
 
       const row = document.createElement("div");
       row.className = "flex items-center justify-between gap-3 bg-white border border-gray-200 rounded-lg px-4 py-3";
@@ -485,7 +490,9 @@
         ? formatPrice(unitPrice)
         : `<span class="text-gray-400">${t("priceUnderNegotiation")}</span>`;
 
-      const moqLine = stockLimited
+      const moqLine = stockPartial
+        ? TRANSLATIONS[lang].stockPartialNote(stock)
+        : stockLimited
         ? TRANSLATIONS[lang].stockLimitedNote(stock, moq)
         : `${t("minimumLabel")}: ${moq} ${t("unitPcs")}`;
 
